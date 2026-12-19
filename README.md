@@ -71,11 +71,21 @@ python -m app.main
 
 打开浏览器访问: http://localhost:8000/docs
 
-### 6. 运行后端测试
+### 6. 运行测试
+
+后端：
 
 ```bash
 pip install -r requirements-dev.txt
 pytest
+```
+
+前端（使用 Node 自带的测试运行器，无需额外依赖）：
+
+```bash
+cd frontend
+npm ci
+npm test
 ```
 
 ## API 接口
