@@ -243,7 +243,16 @@
 
     <!-- 步骤 2: 审核文章 -->
     <div v-if="currentStep === 2" class="card">
-      <div class="card-title">审核文章草稿</div>
+      <div class="card-title-row">
+        <div class="card-title">审核文章草稿</div>
+        <button
+          class="btn btn-secondary btn-sm"
+          :disabled="loading || exporting || !articleContent.trim()"
+          @click="handleExportArticle"
+        >
+          {{ exporting ? '导出中...' : '导出 Markdown' }}
+        </button>
+      </div>
       <div v-if="loading && !articleContent" class="loading">
         <div class="loading-spinner"></div>
         <p style="margin-top: 12px;">AI 正在撰写文章...</p>
@@ -305,7 +314,16 @@
     <!-- 步骤 4: 完成 -->
     <div v-if="currentStep === 4">
       <div class="card">
-        <div class="card-title">最终文章</div>
+        <div class="card-title-row">
+          <div class="card-title">最终文章</div>
+          <button
+            class="btn btn-secondary btn-sm"
+            :disabled="loading || exporting || !articleContent.trim()"
+            @click="handleExportArticle"
+          >
+            {{ exporting ? '导出中...' : '导出 Markdown' }}
+          </button>
+        </div>
         <div class="article-content">{{ articleContent }}</div>
       </div>
       
@@ -476,6 +494,7 @@ import {
   selectTopic as apiSelectTopic,
   approveArticle,
   rejectArticle,
+  exportWorkflowArticle,
   getAllThreads,
   deleteThread,
   // 新的流式 API (使用 LangGraph 官方 graph.astream)
@@ -672,6 +691,7 @@ function clearStreamLogs() {
 // 状态
 const currentStep = ref(0)
 const loading = ref(false)
+const exporting = ref(false)
 const message = ref('')
 const messageType = ref('info')
 
@@ -730,6 +750,50 @@ function showMessage(msg, type = 'info') {
   setTimeout(() => {
     message.value = ''
   }, 5000)
+}
+
+// 导出当前文章为 Markdown 文件
+async function handleExportArticle() {
+  if (exporting.value || loading.value || !articleContent.value.trim()) return
+
+  if (!threadId.value) {
+    showMessage('当前没有可导出的工作流', 'error')
+    return
+  }
+
+  exporting.value = true
+  try {
+    const { blob, filename } = await exportWorkflowArticle(threadId.value)
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = filename || 'article.md'
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    // 延迟释放，避免部分浏览器还没开始下载就失效
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+
+    showMessage('Markdown 文件已开始下载', 'success')
+  } catch (error) {
+    let detail = error?.message || '未知错误'
+    const data = error?.response?.data
+    if (typeof Blob !== 'undefined' && data instanceof Blob) {
+      try {
+        const parsed = JSON.parse(await data.text())
+        if (parsed?.detail) {
+          detail = typeof parsed.detail === 'string' ? parsed.detail : JSON.stringify(parsed.detail)
+        }
+      } catch (e) {
+        // 不是 JSON 错误体时保留 axios 的原始错误信息
+      }
+    } else if (data?.detail) {
+      detail = typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail)
+    }
+    showMessage(`导出失败: ${detail}`, 'error')
+  } finally {
+    exporting.value = false
+  }
 }
 
 // 启动工作流 (使用 LangGraph 官方 graph.astream)
