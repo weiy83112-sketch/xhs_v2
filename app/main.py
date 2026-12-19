@@ -131,6 +131,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Content-Disposition"],  # 文章导出时前端需要读取下载文件名
 )
 
 # 注册路由

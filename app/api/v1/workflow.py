@@ -7,9 +7,10 @@ LangGraph 1.0+ 语法：使用 Command 模式恢复中断的工作流
 """
 import uuid
 import json
+from urllib.parse import quote
 from typing import Optional, Dict, Any, List, Literal, AsyncGenerator
 from fastapi import APIRouter, HTTPException, status, Depends
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 from langgraph.types import Command
 import psycopg
@@ -21,6 +22,7 @@ from app.core.config import settings
 from app.core.logger import app_logger
 from app.models.user import User
 from app.dependencies.auth import get_current_user
+from app.services.export_service import build_markdown_export
 
 router = APIRouter(prefix="/workflow", tags=["Workflow"])
 
@@ -278,6 +280,88 @@ async def get_workflow_state(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"获取工作流状态失败: {str(e)}"
+        )
+
+
+@router.get(
+    "/export/{thread_id}",
+    response_class=Response,
+    responses={
+        200: {
+            "description": "文章 Markdown 文件",
+            "content": {"text/markdown": {"schema": {"type": "string"}}},
+        }
+    },
+)
+async def export_workflow_article(
+    thread_id: str,
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    """
+    将工作流文章导出为 Markdown 文件
+
+    文件内容取自工作流状态中的 article_content，原样返回，不做任何改写。
+    文件名优先使用选题标题，其次主题方向，最后回退为 article.md。
+
+    Args:
+        thread_id: 工作流线程ID
+
+    Returns:
+        text/markdown 附件响应
+
+    Raises:
+        HTTPException 403: thread_id 不属于当前用户
+        HTTPException 404: 工作流不存在
+        HTTPException 400: 文章尚未生成
+    """
+    # 验证 thread_id 属于当前用户
+    if not thread_id.startswith(str(current_user.id)):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="无权访问此工作流",
+        )
+
+    try:
+        # 获取编译后的图
+        graph = await get_graph()
+
+        # 配置
+        config = {"configurable": {"thread_id": thread_id}}
+
+        # 获取状态快照
+        state_snapshot = await graph.aget_state(config)
+
+        if state_snapshot is None or not getattr(state_snapshot, "values", None):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"未找到工作流: {thread_id}",
+            )
+
+        export_data = build_markdown_export(state_snapshot.values)
+        if export_data is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="文章尚未生成，暂不可导出",
+            )
+
+        filename, content = export_data
+        return Response(
+            content=content.encode("utf-8"),
+            media_type="text/markdown; charset=utf-8",
+            headers={
+                "Content-Disposition": (
+                    'attachment; filename="article.md"; '
+                    f"filename*=UTF-8''{quote(filename, safe='')}"
+                ),
+            },
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"导出文章失败: {str(e)}",
         )
 
 
