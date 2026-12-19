@@ -136,6 +136,38 @@ export async function deleteThread(threadId) {
   return res.data
 }
 
+// 从 Content-Disposition 响应头中解析下载文件名（优先 RFC 5987 的 filename*）
+export function getFilenameFromContentDisposition(disposition) {
+  if (!disposition) return ''
+
+  const utf8Match = disposition.match(/filename\*\s*=\s*UTF-8''([^;]+)/i)
+  if (utf8Match) {
+    try {
+      return decodeURIComponent(utf8Match[1].trim().replace(/^"|"$/g, ''))
+    } catch (e) {
+      // 编码异常时继续尝试普通 filename
+    }
+  }
+
+  const plainMatch = disposition.match(/filename\s*=\s*"?([^";]+)"?/i)
+  return plainMatch ? plainMatch[1].trim() : ''
+}
+
+// 导出工作流文章（Markdown 文件）
+export async function exportWorkflowArticle(threadId) {
+  const res = await api.get(`/workflow/export/${threadId}`, {
+    responseType: 'blob'
+  })
+  const disposition =
+    res.headers?.get?.('content-disposition') ||
+    res.headers?.['content-disposition'] ||
+    ''
+  return {
+    blob: res.data,
+    filename: getFilenameFromContentDisposition(disposition)
+  }
+}
+
 // ============== 流式 API（仅用于文章生成场景） ==============
 // 选题阶段和审核通过请使用普通接口 startWorkflow / approveArticle
 

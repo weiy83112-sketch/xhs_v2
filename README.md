@@ -71,6 +71,23 @@ python -m app.main
 
 打开浏览器访问: http://localhost:8000/docs
 
+### 6. 运行测试
+
+后端：
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+前端（使用 Node 自带的测试运行器，无需额外依赖）：
+
+```bash
+cd frontend
+npm ci
+npm test
+```
+
 ## API 接口
 
 ### 启动工作流
@@ -104,6 +121,24 @@ Content-Type: application/json
 ```bash
 GET /api/v1/workflow/state/{thread_id}
 ```
+
+### 导出文章为 Markdown
+
+```bash
+GET /api/v1/workflow/export/{thread_id}
+Authorization: Bearer <access_token>
+```
+
+把工作流状态中的 `article_content` 原样导出为 Markdown 文件。
+
+- **成功**：`200 OK`，`Content-Type: text/markdown; charset=utf-8`，并带
+  `Content-Disposition: attachment; filename*=UTF-8''<url-encoded 文件名>.md`。
+  文件名优先取选中的选题标题，其次主题方向，最后回退为 `article.md`。
+- **文章尚未生成**：`400 Bad Request`，`detail` 为 `文章尚未生成，暂不可导出`。
+- **工作流不存在**：`404 Not Found`。
+- **访问其他用户的工作流**：`403 Forbidden`。
+
+前端在“审核文章草稿”和“最终文章”两处提供“导出 Markdown”按钮。
 
 ### 恢复工作流 - 选择选题
 
