@@ -16,6 +16,16 @@ _MAX_FILENAME_STEM_LENGTH = 80
 
 DEFAULT_EXPORT_FILENAME = "article.md"
 
+# Windows 保留设备名（不区分大小写，带扩展名同样不可用）
+_WINDOWS_RESERVED_NAMES = {
+    "CON",
+    "PRN",
+    "AUX",
+    "NUL",
+    *(f"COM{i}" for i in range(1, 10)),
+    *(f"LPT{i}" for i in range(1, 10)),
+}
+
 
 def _sanitize_filename_stem(raw: Any) -> str:
     """清理文件名主体：合并空白、去掉非法字符、去首尾的点和空格、限制长度。"""
@@ -25,6 +35,8 @@ def _sanitize_filename_stem(raw: Any) -> str:
     stem = _INVALID_FILENAME_CHARS.sub("", stem)
     stem = stem.strip(" .")
     stem = stem[:_MAX_FILENAME_STEM_LENGTH].strip(" .")
+    if stem and stem.split(".")[0].upper() in _WINDOWS_RESERVED_NAMES:
+        stem = f"_{stem}"
     return stem
 
 

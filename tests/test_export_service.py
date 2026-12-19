@@ -46,6 +46,11 @@ class TestBuildExportFilename:
         filename = build_export_filename({"selected_topic": "长" * 200})
         assert filename == "长" * 80 + ".md"
 
+    def test_prefixes_windows_reserved_device_names(self):
+        assert build_export_filename({"selected_topic": "CON"}) == "_CON.md"
+        assert build_export_filename({"selected_topic": "con.笔记"}) == "_con.笔记.md"
+        assert build_export_filename({"selected_topic": "console"}) == "console.md"
+
 
 class TestBuildMarkdownExport:
     def test_returns_filename_and_content_unchanged(self):
